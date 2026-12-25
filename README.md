@@ -22,9 +22,9 @@
 
 | 登录界面 | Quickstart 首页 | 侧栏菜单与无线概况 |
 | :---: | :---: | :---: |
-| [![登录界面](docs/images/glowrt-login-ui.svg)](docs/images/glowrt-login-ui.svg) | [![后台首页](docs/images/glowrt-dashboard-ui.svg)](docs/images/glowrt-dashboard-ui.svg) | [![侧栏菜单](docs/images/glowrt-menu-ui.svg)](docs/images/glowrt-menu-ui.svg) |
+| [![登录界面](docs/images/glowrt-login-ui.png)](docs/images/glowrt-login-ui.png) | [![后台首页](docs/images/glowrt-dashboard-ui.png)](docs/images/glowrt-dashboard-ui.png) | [![侧栏菜单](docs/images/glowrt-menu-ui.png)](docs/images/glowrt-menu-ui.png) |
 
-[![构建与发布流程](docs/images/glowrt-build-pipeline.svg)](docs/images/glowrt-build-pipeline.svg)
+[![构建与发布流程](docs/images/glowrt-build-pipeline.png)](docs/images/glowrt-build-pipeline.png)
 
 ## ✨ 核心特性
 
