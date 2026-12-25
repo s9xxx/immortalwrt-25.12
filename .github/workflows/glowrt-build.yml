@@ -254,6 +254,26 @@ jobs:
                 find package/feeds -maxdepth 2 -type l -name "$p" -print -delete
               done
               echo "[ok] 已清理上游自依赖包"
+              # libffi 3.4.7（openwrt-25.12 feeds）Build/InstallDev 固定从
+              # $(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h 拷贝，但
+              # --disable-multi-os-directory 下 configure 会把 fficonfig.h
+              # 生成在 PKG_BUILD_DIR 根目录，导致 aarch64 全量编译报
+              # "cannot stat .../aarch64-openwrt-linux*/fficonfig.h"。
+              # 改为在 PKG_BUILD_DIR 下递归定位，兼容两种布局。
+              if [ -f feeds/packages/libs/libffi/Makefile ]; then
+                python3 - feeds/packages/libs/libffi/Makefile <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+old = '\t$(CP) \\\n\t\t$(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h \\\n\t\t$(1)/usr/include/'
+new = '\tfind $(PKG_BUILD_DIR) -name fficonfig.h -exec $(CP) {} $(1)/usr/include/ \\;'
+if old in s:
+    open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
+    print('[ok] libffi InstallDev: 递归定位 fficonfig.h')
+else:
+    print('[warn] libffi Makefile 结构与预期不同，跳过补丁')
+PY
+              fi
               exit 0
             fi
             echo "::warning::feeds 第 $i 次失败"; rm -rf feeds; sleep 15
