@@ -151,6 +151,9 @@ jobs:
       - name: 检出 ImmortalWrt 源码（含 devices/ 配方）
         uses: actions/checkout@v4
         with:
+          # 定时触发及其 rerun 用分支最新代码，确保修复提交后重跑失败 job 能拿到修复；
+          # 其它触发方式仍锁定触发时的 commit，保证可复现。
+          ref: ${{ github.event_name == 'schedule' && github.ref_name || github.sha }}
           fetch-depth: 1
 
       - name: 释放磁盘空间
