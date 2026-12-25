@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 560" role="img" aria-label="Glowrt 构建与发布流程">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 560" role="img" aria-label="ImmortalWrt 构建与发布流程">
   <defs>
     <linearGradient id="head" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#10233b"/>
@@ -16,8 +16,8 @@
   <rect width="1320" height="560" fill="#f5f8fb"/>
   <rect width="1320" height="64" fill="url(#head)"/>
   <g font-family="PingFang SC,Microsoft YaHei,Noto Sans CJK SC,sans-serif">
-    <text x="36" y="42" fill="#ffffff" font-size="22" font-weight="700">Glowrt 构建与发布流程</text>
-    <text x="300" y="41" fill="#9fc4e8" font-size="14">devices/&lt;target&gt; 配方驱动 · 单机型并行 · ccache 按机型隔离</text>
+    <text x="36" y="42" fill="#ffffff" font-size="22" font-weight="700">ImmortalWrt 构建与发布流程</text>
+    <text x="370" y="41" fill="#9fc4e8" font-size="14">devices/&lt;target&gt; 配方驱动 · 单机型并行 · ccache 按机型隔离</text>
 
     <g>
       <rect x="40" y="130" width="230" height="104" rx="14" fill="#ffffff" stroke="#d9e3ed"/>
@@ -76,13 +76,13 @@
     <g>
       <rect x="900" y="346" width="378" height="132" rx="14" fill="#eafaf7" stroke="#b9e6df"/>
       <text x="1089" y="386" fill="#12877f" font-size="19" font-weight="600" text-anchor="middle">自动发布 Release</text>
-      <text x="1089" y="420" fill="#3c7a74" font-size="15" text-anchor="middle">Glowrt-25.12-&lt;device&gt;-YYYYMMDD</text>
+      <text x="1089" y="420" fill="#3c7a74" font-size="15" text-anchor="middle">immortalwrt-25.12-&lt;device&gt;-YYYYMMDD</text>
       <text x="1089" y="448" fill="#3c7a74" font-size="14" text-anchor="middle">固件 + sha256sums.txt，仅创建不删除历史</text>
     </g>
 
     <rect x="40" y="346" width="806" height="132" rx="14" fill="#ffffff" stroke="#d9e3ed"/>
     <text x="68" y="386" fill="#14253a" font-size="18" font-weight="600">缓存与隔离</text>
-    <text x="68" y="422" fill="#4d6780" font-size="15">· ccache 8G，缓存键 ccache-Glowrt-&lt;target&gt;-&lt;cache_key&gt;-&lt;run_id&gt;</text>
+    <text x="68" y="422" fill="#4d6780" font-size="15">· ccache 8G，缓存键 ccache-immortalwrt-&lt;target&gt;-&lt;cache_key&gt;-&lt;run_id&gt;</text>
     <text x="68" y="450" fill="#4d6780" font-size="15">· 并发组 glowrt-build-&lt;target&gt;-&lt;device&gt;：同机型排队，不同机型并行</text>
     <text x="68" y="476" fill="#7a8da1" font-size="13">· 私有机型通过 selef/&lt;slug&gt; 注入驱动、DTS、patch 与 config.fragment</text>
   </g>
