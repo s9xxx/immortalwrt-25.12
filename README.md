@@ -6,7 +6,7 @@
 
 | 项目 | 说明 |
 | --- | --- |
-| 默认后台 | `http://10.1.0.1`，账号 `root`，密码 `root` |
+| 默认后台 | `http://10.0.0.1`，账号 `root`，密码 `root` |
 | 默认主题 | Argon + 自定义登录背景（`devices/common/background/glowrt-login.png`） |
 | 默认语言 | 简体中文 `zh_cn` / `CONFIG_LUCI_LANG_zh_Hans` |
 | 默认首页 | Quickstart（内置网络向导与 iStore 入口） |

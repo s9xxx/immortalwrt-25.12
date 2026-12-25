@@ -480,7 +480,7 @@ jobs:
           done
           echo "✔ PassWall 已选中，rust / 重依赖可选组件已关闭"
 
-          # ImmortalWrt 兜底：最后一次写回 argon/中文/quickstart/iStore/IPK/后台 10.1.0.1
+          # ImmortalWrt 兜底：最后一次写回 argon/中文/quickstart/iStore/IPK/后台 10.0.0.1
           bash devices/common/zero-common.sh force .config
 
           # 首启双频无线：按 band 判断（不写死 path/phy），SSID 用本机型名
@@ -1018,7 +1018,7 @@ jobs:
           - PassWall：官方 luci feed 原生包，预置 50 条访问控制（源 10.0.0.2-10.0.0.51，模式=代理，主开关已开）；
             rust / 重依赖可选组件已关闭；全局代理开关保持默认关闭，加好节点后再开
           - 无线：mt7915e，首启双频 AP `REDMI-AX6000-2.4G / REDMI-AX6000-5G`（CN、5G HE160、2.4G HE40）
-          - 界面：argon + iStore 市场 + 全量简体中文 + quickstart 首页 + 强制 zh_cn；IPK 包格式；后台 10.1.0.1 / root:root
+          - 界面：argon + iStore 市场 + 全量简体中文 + quickstart 首页 + 强制 zh_cn；IPK 包格式；后台 10.0.0.1 / root:root
           - 产物：sysupgrade.itb + bl31-uboot.fip + preloader.bin
           EOF
           for i in 1 2 3 4 5; do

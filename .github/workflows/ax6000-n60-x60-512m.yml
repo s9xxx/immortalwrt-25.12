@@ -297,10 +297,10 @@ jobs:
           grep -qE '^CONFIG_PACKAGE_wpad-[a-z0-9-]+=y$' .config \
             || { echo "::error::wpad 未选中，WiFi 无法启用"; exit 1; }
           echo "✔ WiFi 驱动与固件已校验（kmod-mt7915e + mt7986 firmware + wpad）"
-          # 后台地址：zero-common.sh force 已强制写入 10.1.0.1，这里断言防止被回退
-          grep -q 'lan) ipad="10.1.0.1"' package/base-files/files/bin/config_generate \
-            || { echo "::error::后台地址未改为 10.1.0.1"; exit 1; }
-          echo "✔ 后台地址 10.1.0.1 / root:root 已确认"
+          # 后台地址：zero-common.sh force 已强制写入 10.0.0.1，这里断言防止被回退
+          grep -q 'lan) ipad="10.0.0.1"' package/base-files/files/bin/config_generate \
+            || { echo "::error::后台地址未改为 10.0.0.1"; exit 1; }
+          echo "✔ 后台地址 10.0.0.1 / root:root 已确认"
           grep -q "CONFIG_SIGNED_PACKAGES is not set" .config \
             || { echo "::error::包索引签名未关闭，package/index 会因缺 usign 失败"; exit 1; }
           grep -q '^CONFIG_TARGET_ROOTFS_INITRAMFS=y$' .config \
@@ -497,7 +497,7 @@ jobs:
             echo "- 提交：${{ github.sha }}"
             echo "- 默认主题：${theme}（argon 为 feeds 自带，稳定可靠）"
             echo "- 市场/语言：iStore（luci-app-store，中文内置）+ 中文界面（luci.main.lang=zh_cn）"
-            echo "- 默认 IP：10.1.0.1 / 用户名 root / 密码 root"
+            echo "- 默认 IP：10.0.0.1 / 用户名 root / 密码 root"
             echo ""
             echo "| 机型 | 说明 |"
             echo "|---|---|"

@@ -27,7 +27,7 @@
     <text x="68" y="46" fill="#ffffff" font-size="24" font-weight="700">Glowrt</text>
     <text x="172" y="45" fill="#dbe6ff" font-size="14">OpenWrt 25.12</text>
     <text x="792" y="45" fill="#eaf1ff" font-size="15">简体中文 ▾</text>
-    <text x="928" y="45" fill="#eaf1ff" font-size="15">10.1.0.1</text>
+    <text x="928" y="45" fill="#eaf1ff" font-size="15">10.0.0.1</text>
     <circle cx="1096" cy="36" r="16" fill="#ffffff" fill-opacity="0.18"/>
     <text x="1096" y="42" fill="#ffffff" font-size="14" text-anchor="middle">root</text>
   </g>

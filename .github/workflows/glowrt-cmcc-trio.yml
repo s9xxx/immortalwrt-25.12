@@ -9,7 +9,7 @@ name: 🛠️ ImmortalWrt · CMCC 四机型并行（RAX3000M / XR30 算力版 + 
 # 文件名保留 glowrt-cmcc-trio.yml 以维持已有定时/手动入口链接稳定。
 # 四个 job 各自复用 .github/workflows/glowrt-build.yml，自动继承：
 #   argon + 登录背景 / LuCI 中文 / quickstart 首页 / iStore(>=128M) / IPK /
-#   后台 10.1.0.1 root:root / MT798x WiFi 硬校验 /
+#   后台 10.0.0.1 root:root / MT798x WiFi 硬校验 /
 #   Release 标签 immortalwrt-25.12-<device>-YYYYMMDD
 # ccache：通过 cache_key 按机型隔离缓存键（8G），避免并行任务争抢同一份缓存。
 

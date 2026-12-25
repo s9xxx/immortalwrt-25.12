@@ -12,7 +12,7 @@
 #   bash devices/common/vendor-pack.sh wifi-check <源码根> <slug> <.config>
 #
 # 注入后仍由 devices/common/ui.sh（zero-common.sh）统一注入 argon/quickstart/
-# 中文/iStore/背景/10.1.0.1/root/IPK，界面风格与 Glowrt 其他机型完全一致。
+# 中文/iStore/背景/10.0.0.1/root/IPK，界面风格与 Glowrt 其他机型完全一致。
 # =============================================================================
 set -euo pipefail
 
