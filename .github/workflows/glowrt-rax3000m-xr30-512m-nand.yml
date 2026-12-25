@@ -1,0 +1,52 @@
+name: 🛠️ ImmortalWrt ·  RAX3000M / XR30 (NAND 512M, lede 移植)
+
+# CMCC RAX3000M / XR30 NAND 512M（lede 分区方案，配方 diy.sh 扩 ubi 到 490MiB + IMAGE_SIZE 496128k）。
+# 单机型独立入口：matrix 并行调用统一构建入口 glowrt-build.yml，
+# 自动继承 argon+登录背景 / LuCI 中文 / quickstart 首页 / iStore(>=128M) /
+# 强制 IPK / 后台 10.1.0.1 root:root / ccache 8G / Release 命名 immortalwrt-25.12-*-YYYYMMDD。
+# WiFi：构配方已内置 mt76 驱动+固件，构建时 zero-common.sh check_mtk798x_wifi 强校验，
+#       保证驱动进 .config、网络里有无线。
+# 定时：跟随 s9 主仓库错开策略（每 2 小时顺延，三四个并发）。
+on:
+  schedule:
+    - cron: '0 11 * * 5'   # 每周五依次顺延 · rax3000m_xr30_512m_nand（北京时间 19:00）
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: glowrt-014xx5
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 编译 ${{ matrix.suffix }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - device: cmcc_rax3000m-nand
+            suffix: xr30-512m-cmcc-rax3000m-nand
+          - device: cmcc_rax3000m-emmc
+            suffix: xr30-512m-cmcc-rax3000m-emmc
+          - device: cmcc_xr30-nand
+            suffix: xr30-512m-cmcc-xr30-nand
+          - device: cmcc_xr30-emmc
+            suffix: xr30-512m-cmcc-xr30-emmc
+    uses: ./.github/workflows/glowrt-build.yml
+    with:
+      release_tag: rax3000m_xr30_512m_nand
+      tag_prefix: immortalwrt-25.12
+      target: mediatek_filogic_xr30_512m
+      device: ${{ matrix.device }}
+      cache_key: ${{ matrix.device }}
+      release_suffix: ${{ matrix.suffix }}
+      make_release: ${{ inputs.make_release != false }}
+    secrets: inherit

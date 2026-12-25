@@ -1,0 +1,27 @@
+name: 🛠️ ImmortalWrt · Airoha AN7581（对照入口，手动）
+
+# 定时构建由 glowrt-airoha.yml 承担；本文件保留与主仓库一致的入口名。
+on:
+  schedule:
+    - cron: '0 1 * * 5'   # 每周五依次顺延 · airoha_an7581（北京时间 09:00）
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/glowrt-build.yml
+    with:
+      release_tag: airoha_an7581
+      tag_prefix: immortalwrt-25.12
+      target: airoha_an7581
+      make_release: ${{ inputs.make_release != false }}
+      airoha_tune: true
+      expected_image: nokia_xg-040g-md-ubi
+    secrets: inherit

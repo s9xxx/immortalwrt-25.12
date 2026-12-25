@@ -1,0 +1,43 @@
+name: 🛠️ ImmortalWrt · Kwrt CMCC MT7981
+
+# 定时任务：每周四启动；各 workflow 依次延后 2 小时，避免并发抢占 runner。
+# 多机型分组并行（matrix），缓存走 glowrt-build.yml 的全局 ccache。
+on:
+  schedule:
+    - cron: '20 13 * * 5'   # 每周五依次顺延 · cmcc_mt7981（北京时间 21:20）
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: 编译 ${{ matrix.suffix }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - device: cmcc_rax3000m-nand
+            suffix: cmcc-cmcc-rax3000m-nand
+          - device: cmcc_rax3000m-emmc
+            suffix: cmcc-cmcc-rax3000m-emmc
+          - device: cmcc_xr30-nand
+            suffix: cmcc-cmcc-xr30-nand
+          - device: cmcc_xr30-emmc
+            suffix: cmcc-cmcc-xr30-emmc
+    uses: ./.github/workflows/glowrt-build.yml
+    with:
+      release_tag: cmcc_mt7981
+      tag_prefix: immortalwrt-25.12
+      target: mediatek_filogic_cmcc_mt7981
+      device: ${{ matrix.device }}
+      cache_key: ${{ matrix.device }}
+      release_suffix: ${{ matrix.suffix }}
+      make_release: ${{ inputs.make_release != false }}
+    secrets: inherit

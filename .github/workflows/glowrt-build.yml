@@ -1,0 +1,672 @@
+name: 🛠️ ImmortalWrt 通用构建 (workflow_call)
+
+# 单一可信构建入口：devices/<target> 驱动机型配方，
+# devices/common/zero-common.sh 统一注入 argon+登录背景 / LuCI / 中文 /
+# quickstart 首页 / iStore(>=128M) / 强制 IPK(无 apk) / 品牌 ImmortalWrt。
+# 9 个中文/主题/软件中心包通过 ccache 复用编译缓存加速。
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: devices/ 下的机型目录名
+        required: true
+        type: string
+      make_release:
+        description: 是否发布 Release
+        required: false
+        default: true
+        type: boolean
+      tag_prefix:
+        description: Release 标签前缀
+        required: false
+        default: immortalwrt-25.12
+        type: string
+      release_tag:
+        description: Release 名称（一个 yml 只声明一个）。同 yml 的所有分组/机型共用它汇总到一个 Release；留空则退回 target 并给出告警
+        required: false
+        default: ''
+        type: string
+      vendor_pack:
+        description: 私有设备包 slug（selef/<slug>），留空表示普通机型
+        required: false
+        default: ''
+        type: string
+      vendor_patch_level:
+        description: 私有 kernel patch 注入级别 none|minimal|all
+        required: false
+        default: 'none'
+        type: string
+      airoha_tune:
+        description: 是否注入 Airoha AN758x 私有性能调优（仅 airoha 机型开启，其他机型保持 false）
+        required: false
+        default: false
+        type: boolean
+      device:
+        description: 单机型符号（可选，只编译该机型；留空=编译配方全部机型）
+        required: false
+        default: ''
+        type: string
+      device_group:
+        description: 机型分组索引（0 起；与 device_group_total 配合把配方机型轮询分成多组并行）
+        required: false
+        default: ''
+        type: string
+      device_group_total:
+        description: 机型分组总数（组数=并行 job 数）
+        required: false
+        default: ''
+        type: string
+      release_suffix:
+        description: 仅用于 artifact 名去重（并行 job 必须互不相同），不参与 Release 命名
+        required: false
+        default: ''
+        type: string
+      cache_key:
+        description: ccache 缓存分组键（并行多机型时按机型隔离缓存）
+        required: false
+        default: ''
+        type: string
+      expected_image:
+        description: 锁定可刷机型的产物格式（如 nokia_xg-040g-md-ubi）；设置后只接受该机型的 sysupgrade.itb + initramfs-recovery.itb
+        required: false
+        default: ''
+        type: string
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 机型目录（devices/ 下）
+        required: true
+        type: string
+      make_release:
+        description: 是否发布 Release
+        required: false
+        default: true
+        type: boolean
+      device:
+        description: 单机型符号（可选）
+        required: false
+        default: ''
+        type: string
+      device_group:
+        description: 机型分组索引（0 起）
+        required: false
+        default: ''
+        type: string
+      device_group_total:
+        description: 机型分组总数
+        required: false
+        default: ''
+        type: string
+      release_suffix:
+        description: Release 标签后缀（可选）
+        required: false
+        default: ''
+        type: string
+      cache_key:
+        description: ccache 缓存分组键（可选）
+        required: false
+        default: ''
+        type: string
+      expected_image:
+        description: 锁定可刷机型的产物格式（可选）
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  # 同一 target 的不同 device 必须并行，因此把 device 放进 group；
+  # 同 target + 同 device 仍排队，避免同一机型重复构建互相覆盖产物。
+  group: glowrt-build-${{ inputs.target || github.run_id }}-${{ inputs.device || inputs.device_group || 'all' }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+  TARGET: ${{ inputs.target }}
+  VENDOR_PACK: ${{ inputs.vendor_pack || '' }}
+  VENDOR_PATCH_LEVEL: ${{ inputs.vendor_patch_level || 'none' }}
+  AIROHA_TUNE: ${{ inputs.airoha_tune == true }}
+  TAG_PREFIX: ${{ inputs.tag_prefix || 'immortalwrt-25.12' }}
+  RELEASE_TAG: ${{ inputs.release_tag || '' }}
+  DEVICE: ${{ inputs.device || '' }}
+  DEVICE_GROUP: ${{ inputs.device_group || '' }}
+  DEVICE_GROUP_TOTAL: ${{ inputs.device_group_total || '' }}
+  RELEASE_SUFFIX: ${{ inputs.release_suffix || '' }}
+  CACHE_KEY: ${{ inputs.cache_key || inputs.release_suffix || inputs.device || 'all' }}
+  EXPECTED_IMAGE: ${{ inputs.expected_image || '' }}
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 8G
+  CCACHE_COMPRESS: "true"
+  CCACHE_NOHASHDIR: "true"
+  CCACHE_COMPILERCHECK: content
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: 检出 ImmortalWrt 源码（含 devices/ 配方）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 释放磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache /usr/local/share/boost \
+                      /usr/local/lib/node_modules /usr/lib/jvm \
+                      /usr/share/swift /usr/share/miniconda /usr/share/rust \
+                      /usr/share/kotlinc /usr/share/gradle-* /opt/az 2>/dev/null || true
+          sudo systemctl stop docker docker.socket 2>/dev/null || true
+          sudo rm -rf /var/lib/docker /var/lib/containerd 2>/dev/null || true
+          sudo apt-get clean
+          df -hT
+
+      - name: 安装编译依赖
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+            libelf-dev python3-dev python3-setuptools rsync unzip zlib1g-dev \
+            file wget ccache zstd swig time xsltproc subversion bc patch bzip2 \
+            libtool-bin pkg-config autoconf automake
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+
+      - name: 恢复 ccache（按机型隔离，9 个主题/软件中心包随全量编译复用缓存）
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-immortalwrt-${{ env.TARGET }}-${{ env.CACHE_KEY }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-immortalwrt-${{ env.TARGET }}-${{ env.CACHE_KEY }}-
+            ccache-immortalwrt-${{ env.TARGET }}-
+            ccache-immortalwrt-
+          save-always: true
+
+      - name: 校验机型配方
+        run: |
+          set -e
+          [ -d "devices/$TARGET" ] || { echo "::error::devices/$TARGET 不存在"; exit 1; }
+          [ -f "devices/common/zero-common.sh" ] || { echo "::error::zero-common.sh 缺失"; exit 1; }
+          echo "机型: devices/$TARGET"
+          echo "源码 commit: $(git rev-parse HEAD)"
+
+      - name: 应用机型 diy / 补丁
+        run: |
+          set -euo pipefail
+          git_clone_path() {
+            trap 'rm -rf "$tmpdir"' EXIT
+            branch="$1" rurl="$2" mv="$3"
+            [[ "$mv" != "mv" ]] && shift 2 || shift 3
+            rootdir="$PWD"
+            tmpdir="$(mktemp -d)" || exit 1
+            git clone -q -b "$branch" --depth 1 --filter=blob:none --sparse "$rurl" "$tmpdir"
+            (cd "$tmpdir" && git sparse-checkout init --cone && git sparse-checkout set "$@")
+            if [[ "$mv" != "mv" ]]; then cp -rn "$tmpdir"/* "$rootdir"/ || true; else mv -n "$tmpdir"/* "$rootdir"/ || true; fi
+            cd "$rootdir"
+          }
+          export -f git_clone_path
+          export REPO_TOKEN="${{ secrets.GITHUB_TOKEN }}"
+
+          if [ -d "devices/$TARGET/diy" ]; then
+            cp -a "devices/$TARGET/diy/." ./
+            echo "[ok] 已覆盖 devices/$TARGET/diy/"
+          fi
+          if [ -f "devices/$TARGET/diy.sh" ]; then
+            bash "devices/$TARGET/diy.sh"
+          fi
+          # Airoha AN758x 私有性能调优（补丁段）：仅 airoha_tune=true 的机型调用，
+          # 独立目录 devices/<target>/private/，带 fork 兼容探测与幂等，不影响其他 target。
+          if [ "${AIROHA_TUNE:-false}" = "true" ] && [ -f "devices/$TARGET/private/tune.sh" ]; then
+            bash "devices/$TARGET/private/tune.sh" patches . || echo "::warning::airoha-tune 补丁注入异常，继续（调优非必需）"
+          fi
+          mkdir -p "devices/$TARGET/patches"
+          find "devices/$TARGET/patches" -maxdepth 1 -type f -name '*.revert.patch' -print0 2>/dev/null \
+            | sort -z | xargs -0 -r -n1 patch -d . -R --no-backup-if-mismatch -p1 -F 1 || true
+          find "devices/$TARGET/patches" -maxdepth 1 -type f -name '*.patch' \
+            ! -name '*.revert.patch' ! -name '*.bin.patch' -print0 2>/dev/null \
+            | sort -z | xargs -0 -r -n1 patch -d . --no-backup-if-mismatch -p1 -F 1 || true
+
+          # 私有设备包注入（Kwrt/lede selef）：仅 vendor_* 配方需要
+          if [ -n "${VENDOR_PACK:-}" ]; then
+            bash devices/common/vendor-pack.sh inject . "$VENDOR_PACK" "${VENDOR_PATCH_LEVEL:-none}"
+            echo "[ok] 私有设备包 $VENDOR_PACK 已注入"
+          fi
+
+      - name: 更新 feeds（带重试）
+        run: |
+          set -o pipefail
+          for i in 1 2 3; do
+            if ./scripts/feeds update -a && ./scripts/feeds install -a; then
+              echo "[ok] feeds 完成"
+              # 上游 openwrt-25.12 feeds 2026-12-23 引入 Kconfig 自依赖包
+              # （symbol PACKAGE_x depends on PACKAGE_x），make defconfig 会直接
+              # 报错并生成 0 机型的空 .config，影响所有 target。这些包均非固件
+              # 必需，移除对应 feeds 软链即可让 Kconfig 恢复正常。
+              # 注意 mpd-full 是 mpd Makefile 的变体包，没有独立软链，必须删 mpd
+              for p in dnsdist knot-resolver mpd openappid snort3 luci-app-weechat; do
+                find package/feeds -maxdepth 2 -type l -name "$p" -print -delete
+              done
+              echo "[ok] 已清理上游自依赖包"
+              exit 0
+            fi
+            echo "::warning::feeds 第 $i 次失败"; rm -rf feeds; sleep 15
+          done
+          echo "::error::feeds update/install 连续失败"; exit 1
+
+      - name: 生成 .config（argon+背景/LuCI/中文/quickstart/IPK）
+        run: |
+          set -euo pipefail
+          cat devices/common/.config "devices/$TARGET/.config" > .config
+          echo >> .config
+          bash devices/common/zero-common.sh prepare
+          bash devices/common/zero-common.sh config .config
+          # Airoha 私有调优：zero-common config 之后铺 files overlay（避免被通用配置覆盖），
+          # 并并入性能软件包 fragment（单机型过滤只处理 TARGET_DEVICE 符号，不影响这些包）。
+          if [ "${AIROHA_TUNE:-false}" = "true" ] && [ -f "devices/$TARGET/private/tune.sh" ]; then
+            bash "devices/$TARGET/private/tune.sh" files . || echo "::warning::airoha-tune files 异常"
+            if [ -f "devices/$TARGET/private/packages.fragment" ]; then
+              cat "devices/$TARGET/private/packages.fragment" >> .config
+              echo "[ok] 已并入 Airoha 性能软件包 fragment"
+            fi
+          fi
+          rm -f tmp/.packageinfo tmp/.config-package.in
+          make defconfig
+          bash devices/common/zero-common.sh force .config
+          # 单机型独立入口：只保留指定 target device，其余显式置为 not set
+          if [ -n "${DEVICE:-}" ]; then
+            # device 符号前缀随平台变化（mediatek_filogic / mediatek_mt7623 / ipq806x_generic / armsr_armv8 ...），
+            # 必须从 .config 动态解析该机型对应的完整符号，不能硬编码 mediatek_filogic。
+            sym=$(grep -E '^CONFIG_TARGET_DEVICE_[^=]*_DEVICE_' .config | grep -F -m1 "_DEVICE_${DEVICE}=y" || true)
+            [ -n "$sym" ] || { echo "::error::单机型 DEVICE_${DEVICE}=y 未在 .config 中，检查配方是否匹配"; exit 1; }
+            awk -v keep="$sym" '
+              /^CONFIG_TARGET_DEVICE_[^=]*_DEVICE_[^=]+=y$/ {
+                if ($0 == keep) { print; next }
+                print "# " substr($0, 1, index($0, "=") - 1) " is not set"; next
+              }
+              { print }
+            ' .config > .config.single && mv .config.single .config
+            make defconfig
+            bash devices/common/zero-common.sh force .config
+            echo "[ok] 仅保留机型: $sym"
+          fi
+          echo "===== 目标机型 ====="
+          # 机型组并行：ALL_PROFILES 配方在上方 defconfig 后把全部机型展开为 =y。
+          # 这里按组索引轮询分配机型，关闭 ALL_PROFILES 后只保留本组机型，再 defconfig。
+          # 伪机型（*-migration / *-common / *_base 模板）defconfig 后通常为 =n，天然不会进入列表。
+          if [ -n "${DEVICE_GROUP:-}" ]; then
+            mapfile -t _all < <(grep -E '^CONFIG_TARGET_DEVICE_[^=]*_DEVICE_[^=]+=y$' .config | sort)
+            [ "${#_all[@]}" -gt 0 ] || { echo "::error::机型组展开后无任何 =y 机型，检查配方/ALL_PROFILES"; exit 1; }
+            _total=${DEVICE_GROUP_TOTAL:-1}; _gi=${DEVICE_GROUP:-0}
+            _keeps=""
+            for ((i=_gi; i<${#_all[@]}; i+=_total)); do
+              _keeps="$_keeps ${_all[$i]}"
+            done
+            [ -n "$_keeps" ] || { echo "::error::机型组 $_gi/$_total 无匹配机型"; exit 1; }
+            sed -i 's/^CONFIG_TARGET_ALL_PROFILES=y$/# CONFIG_TARGET_ALL_PROFILES is not set/' .config
+            awk -v keeps="$_keeps" 'BEGIN { n=split(keeps,a," "); for(i=1;i<=n;i++) keep[a[i]]=1 }
+              /^CONFIG_TARGET_DEVICE_[^=]*_DEVICE_[^=]+=y$/ {
+                if ($0 in keep) { print; next }
+                print "# " substr($0, 1, index($0, "=") - 1) " is not set"; next
+              }
+              { print }
+            ' .config > .config.group && mv .config.group .config
+            make defconfig
+            bash devices/common/zero-common.sh force .config
+            echo "[ok] 机型组 $_gi/$_total 共 $(echo $_keeps | wc -w) 台: $_keeps"
+          fi
+          grep -E '^CONFIG_TARGET_DEVICE_.*=y$' .config | head -40 || true
+
+          # ALL_PROFILES 泄漏检查：配方只选了少数机型，却展开出几十台，说明
+          # devices/<target>/.config 缺 "# CONFIG_TARGET_ALL_PROFILES is not set"。
+          # 这类错误不会让编译失败，只会把整个 target 的全部机型都打进同一个
+          # Release（实测单机型 Release 里出现 170+ 个无关固件，ruijie_5in1 更是
+          # 240 个），事后极难清理，所以在这里就拦下来。
+          # 区分两种合法写法：
+          #   A. 精选少量机型 -> 关掉 ALL_PROFILES，只列少数 =y
+          #   B. 全 target 机型 -> 不关 ALL_PROFILES，用逐条 =n 排除个别机型
+          #      （ramips_mt7621 用 46 条 =n 与官方清单对齐，rockchip_armv8 /
+          #        mediatek_mt7622 同理）
+          # 真正要拦的是第三种：既没关 ALL_PROFILES、又写了 =y 的"精选"意图，
+          # 结果 defconfig 把整个 target 都展开（vendor_s20_s20l 一台机器
+          # 展开出 175 个固件、ruijie_5in1 更是 240 个）。
+          _devs=$(grep -cE '^CONFIG_TARGET_DEVICE_[^=]+=y$' .config || true)
+          _cfg_yes=$(grep -cE '^CONFIG_TARGET_DEVICE_[^=]+=y$' "devices/$TARGET/.config" || true)
+          _cfg_no=$(grep -cE '^CONFIG_TARGET_DEVICE_[^=]+=n$' "devices/$TARGET/.config" || true)
+          if grep -qE '^CONFIG_TARGET_ALL_PROFILES=y$' .config && \
+             [ "${_devs:-0}" -gt 3 ] && [ "${_cfg_yes:-0}" -gt 0 ]; then
+            echo "::error::ALL_PROFILES 未关闭，本 job 将编译 ${_devs} 个机型，但配方只写了 ${_cfg_yes} 个 =y 机型。"
+            echo "::error::请在 devices/$TARGET/.config 加一行： # CONFIG_TARGET_ALL_PROFILES is not set"
+            grep -E '^CONFIG_TARGET_DEVICE_[^=]+=y$' .config | head -10 || true
+            exit 1
+          fi
+          echo "[ok] 待编译机型数: ${_devs:-0}（配方: =y ${_cfg_yes} / =n ${_cfg_no}）"
+
+          # 可刷产物格式锁定：部分平台（如 airoha_an7581 的 Nokia XG-040G-MD-UBI）
+          # 只有特定机型的 sysupgrade.itb 能刷进真机；一旦 ALL_PROFILES 泄漏或配方
+          # 被改成其他机型，就会编出 sysupgrade.bin / evb 镜像导致刷不进去。
+          # 编译前先拦，避免浪费数小时并发布不可刷的 Release。
+          if [ -n "${EXPECTED_IMAGE:-}" ]; then
+            # 兼容两种 Kconfig 符号命名：CONFIG_TARGET_<subtarget>_DEVICE_<name>（airoha）
+            # 与 CONFIG_TARGET_DEVICE_<subtarget>_DEVICE_<name>（多数平台）
+            _want_sym=$(grep -E "^CONFIG_TARGET_[^=]*_DEVICE_${EXPECTED_IMAGE}=y$" .config || true)
+            _guard_devs=$(grep -cE '^CONFIG_TARGET_[^=]*_DEVICE_[^=]+=y$' .config || true)
+            [ -n "$_want_sym" ] || { echo "::error::产物格式锁定：.config 缺少机型 ${EXPECTED_IMAGE} 的 =y 符号"; exit 1; }
+            [ "${_guard_devs:-0}" -eq 1 ] || { echo "::error::产物格式锁定：要求只编译 1 个机型 ${EXPECTED_IMAGE}，实际 ${_guard_devs:-0} 个"; grep -E '^CONFIG_TARGET_[^=]*_DEVICE_[^=]+=y$' .config; exit 1; }
+            ! grep -q '^CONFIG_TARGET_ALL_PROFILES=y$' .config || { echo "::error::产物格式锁定：必须关闭 CONFIG_TARGET_ALL_PROFILES"; exit 1; }
+            echo "[ok] 产物格式锁定机型: $_want_sym"
+          fi
+
+          # 私有机型：从其 config.fragment 逐项校验 WiFi 包（保证网络里有无线）
+          if [ -n "${VENDOR_PACK:-}" ]; then
+            bash devices/common/vendor-pack.sh wifi-check . "$VENDOR_PACK" .config
+          fi
+          bash devices/common/zero-common.sh verify .config
+          if [ "${AIROHA_TUNE:-false}" = "true" ] && [ -f "devices/$TARGET/private/tune.sh" ]; then
+            bash "devices/$TARGET/private/tune.sh" verify .
+          fi
+
+      - name: 下载并编译（ccache 加速）
+        run: |
+          set -e
+          mkdir -p "$CCACHE_DIR"
+          make -j"$(nproc)" download < /dev/null || echo "::warning::部分下载失败，编译阶段重试"
+          find dl -size -1024c -exec rm -f {} \; 2>/dev/null || true
+          set -o pipefail
+          ccache -z 2>/dev/null || true
+          # 内核新增 Kconfig 符号（CRYPTO_XTS_AES_SYNC / ARCH_ACTIONS / ARM64_ERRATUM_4118414 等）
+          # 在 CI 非交互 syncconfig 下遇 (NEW) 提示会直接 Error 1。
+          #   * `yes ''` 喂空行没用：make -j 只把 stdin 交给其中一个子任务，内核 conf 仍拿到 EOF。
+          #   * 只对内核目录跑 olddefconfig 也没用：Kernel/Configure 每次都拿
+          #     target/linux/<board>/config-<ver> 重新生成 .config，新符号会再次变回未决
+          #     （run 50716724350 实测：重试后症状一模一样，白跑 15 分钟）。
+          # 所以按 target 先行固更适合：在 make world 之前就把目标内核配置补齐，
+          # 从根上避免 (NEW)；编译中途失败时仍保留一次兜底重试。
+          karch_of() {
+            case "$1" in
+              *target-aarch64*) echo arm64 ;;
+              *target-arm_*) echo arm ;;
+              *target-x86_64*|*target-i386*) echo x86 ;;
+              *target-mips*) echo mips ;;
+              *target-riscv64*) echo riscv ;;
+              *target-powerpc*) echo powerpc ;;
+              *target-loongarch64*) echo loongarch ;;
+              *) echo "$(uname -m | sed 's/x86_64/x86/')" ;;
+            esac
+          }
+          kernel_conf_sync() {
+            local n=0 wrote=0 rc=0
+            for d in build_dir/target-*/linux-*/linux-*/; do
+              [ -f "$d/Makefile" ] || continue
+              n=$((n+1))
+              name="$(basename "$(dirname "$d")")"
+              name="${name#linux-}"
+              board="${name%%_*}"
+              sub="${name#*_}"
+              [ "$sub" = "$name" ] && sub=""
+              ver="$(basename "$d")"
+              ver="${ver#linux-}"
+              ver="${ver%%-*}"
+              ver="${ver%.*}"
+              # 优先用内核实际版本对应的 config-<ver>；不存在时退回 config-default
+              cands=""
+              if [ -n "$sub" ]; then
+                for c in "target/linux/$board/$sub/config-$ver" \
+                         "target/linux/$board/$sub/config-default"; do
+                  [ -f "$c" ] && cands="$cands $c"
+                done
+              fi
+              for c in "target/linux/$board/config-$ver" \
+                       "target/linux/$board/config-default"; do
+                [ -f "$c" ] && cands="$cands $c"
+              done
+              if [ -z "$cands" ]; then
+                echo "  [kernel-sync] 未找到目标内核配置: board=$board sub=$sub ver=$ver"
+                continue
+              fi
+              karch="$(karch_of "$d")"
+              # 关键：先给 olddefconfig 之前的 .config 拍快照，跑完做差集。
+              # 差集里的符号才是 syncconfig 无法确定、必须显式写出的那批
+              # （实测 ipq53xx 只有 ARM64_MTE，an7581 只有 SHADOW_CALL_STACK，
+              #  每个 target 遇到的符号都不一样，所以不能硬编码某几个）。
+              python3 .github/workflows/scripts/kernel-align.py --snapshot "$d/.config" || true
+              echo "  [kernel-sync] olddefconfig ARCH=$karch $d"
+              make -C "$d" ARCH="$karch" olddefconfig < /dev/null 2>&1 | tail -15 || true
+              python3 .github/workflows/scripts/kernel-align.py "$d/.config" $cands
+              rc=$?
+              [ "$rc" -eq 10 ] && wrote=$((wrote+1))
+            done
+            echo "  [kernel-sync] 处理内核目录数: $n，补齐符号的配置数: $wrote"
+            rm -f tmp/.packageinfo tmp/.config-package.in
+            # 只有真的补进了符号才值得重跑整轮编译。不能看 git status：
+            # 部分机型的 diy.sh 会整体 rm -rf 再 clone target/linux/<board>，
+            # 工作区本来就脏，那个判断恒为真，等于没有保护。
+            [ "$wrote" -gt 0 ]
+          }
+          build_ok=0
+          if make -j"$(nproc)" 2>&1 | tee build.log; then
+            build_ok=1
+          else
+            if kernel_conf_sync; then
+              echo "::warning::首次编译因内核新增符号失败，已把默认值写回目标内核配置，重试完整编译"
+              if make -j"$(nproc)" 2>&1 | tee -a build.log; then
+                build_ok=1
+                echo "[ok] 内核配置固化后重试编译成功"
+              fi
+            else
+              echo "::warning::首次编译失败，但目标内核配置无需补齐符号（不是内核 (NEW) 符号问题），跳过重试"
+            fi
+          fi
+          if [ "$build_ok" = 1 ]; then
+            echo "[ok] 编译成功"
+          else
+            # 失败诊断：并行编译的报错常被 -O 目标缓冲吞掉，只留下
+            # "make[2] package/install" 这类无信息行（run 50737641879 实测）。
+            # 这里先打印摘要，再用 -j1 复现拿到真正的包名和错误行。
+            echo "===== 编译失败：错误摘要 ====="
+            grep -nE 'ERROR: (package|target)/[^ ]+ failed to build' build.log | tail -10 || true
+            grep -nE 'error [0-9]+$|Error [0-9]+$|fatal error:|undefined reference|No rule to make target|Cannot stat |\(NEW\)|No space left' build.log | tail -80 || true
+            fail=$(grep -oE 'ERROR: (package|target)/[^ ]+ failed to build' build.log | head -1 | awk '{print $2}' || true)
+            echo "===== 首次失败模块: ${fail:-未从日志中识别到} ====="
+            # target/linux 的 install 依赖 package/install 先产出 rootfs；单独重跑
+            # target/linux/install 只会得到 "root-<board>: No such file" 这类假错误
+            # （run 50716724350 与 x86 run 50705710607 都被它掩盖过真因）。
+            case "$fail" in
+              ''|target/*)
+                echo "===== 全量 -j1 V=s 末尾日志（定位真实错误）====="
+                make -j1 V=s 2>&1 | tail -400 || true
+                ;;
+              *)
+                echo "===== 失败模块 $fail 的 compile 阶段详细日志 ====="
+                make -j1 V=s "$fail/compile" 2>&1 | tail -250 || true
+                echo "===== 失败模块 $fail 的 install 阶段详细日志 ====="
+                make -j1 V=s "$fail/install" 2>&1 | tail -250 || true
+                ;;
+            esac
+            exit 1
+          fi
+          echo "===== ccache 统计 ====="
+          ccache -s 2>/dev/null || true
+
+      - name: 收集产物并校验 manifest
+        run: |
+          set -e
+          OUT="$GITHUB_WORKSPACE/out"
+          mkdir -p "$OUT"
+          # 覆盖各平台镜像命名。以前只列了 sysupgrade/factory/sdcard/emmc 四类，
+          # 漏掉 x86：它的产物是 <dist>-<ver>-x86-64-combined.img.gz 与
+          # -combined-efi.img.gz（见 target/linux/x86/image/Makefile 的
+          # IMAGE/combined.img.gz、IMAGE/combined-efi.img.gz，以及
+          # include/image.mk 的 IMG_COMBINED:=$(IMG_PREFIX)-combined），
+          # 一个都不匹配上面的模式，于是 files 为空、报「没有产出固件」。
+          # x86 因此 5 次运行从未成功过（50662203849/50705710607/50850358195/
+          # 50940456728/50970913074）——其实编译和镜像都已经生成，只是没被收集。
+          # 现补上 combined、以及 efiboot/efi/boot 等变体；
+          # 同时收窄排除规则，避免把 *.buildinfo / *.manifest 等元数据也拷进去。
+          find bin/targets -type f \
+            \( -name '*sysupgrade*.bin' -o -name '*sysupgrade*.bin.gz' \
+               -o -name '*sysupgrade*.img.gz' -o -name '*sysupgrade*.itb' \
+               -o -name '*factory*.bin' -o -name '*factory*.img.gz' \
+               -o -name '*sdcard*.img.gz' -o -name '*emmc*.img.gz' \
+               -o -name '*-combined.img' -o -name '*-combined.img.gz' \
+               -o -name '*-combined-efi.img' -o -name '*-combined-efi.img.gz' \
+               -o -name '*-combined.vdi' -o -name '*-combined.vmdk' \
+               -o -name '*-combined.vhdx' \
+               -o -name '*-rootfs.img.gz' \
+               -o -name '*.bin' -o -name '*.trx' -o -name '*.itb' \) \
+            ! -name '*.json' ! -name '*.buildinfo' ! -name '*.manifest' \
+            ! -name '*.ipk' ! -name '*.apk' ! -name 'Packages*' \
+            -exec cp -f {} "$OUT"/ \;
+          shopt -s nullglob
+          files=("$OUT"/*)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::没有产出固件"; exit 1; }
+          # 可刷产物格式锁定：只接受目标机型的 squashfs-sysupgrade.itb +
+          # initramfs-recovery.itb（与 immortalwrt-25.12-airoha_an7581-20261223 一致）。
+          # 一旦混入 .bin / .img / 其他机型镜像，立即失败，不发刷不进去的 Release。
+          if [ -n "${EXPECTED_IMAGE:-}" ]; then
+            _sys=(); _rec=(); _bad=()
+            for _f in "${files[@]}"; do
+              _n=$(basename "$_f")
+              case "$_n" in
+                *"${EXPECTED_IMAGE}"*squashfs-sysupgrade.itb) _sys+=("$_n") ;;
+                *"${EXPECTED_IMAGE}"*initramfs-recovery.itb) _rec+=("$_n") ;;
+                *) _bad+=("$_n") ;;
+              esac
+            done
+            [ "${#_sys[@]}" -eq 1 ] || { echo "::error::产物格式锁定：应恰好 1 个 ${EXPECTED_IMAGE} 的 squashfs-sysupgrade.itb，实际 ${#_sys[@]} 个"; exit 1; }
+            [ "${#_rec[@]}" -eq 1 ] || { echo "::error::产物格式锁定：应恰好 1 个 ${EXPECTED_IMAGE} 的 initramfs-recovery.itb，实际 ${#_rec[@]} 个"; exit 1; }
+            [ "${#_bad[@]}" -eq 0 ] || { echo "::error::产物格式锁定：检出与可刷格式不符的镜像: ${_bad[*]}"; exit 1; }
+            echo "[ok] 产物格式锁定通过: ${_sys[0]} + ${_rec[0]}"
+          fi
+          # 同一 target 会同时产出 sysupgrade 完整 manifest 与 recovery/initramfs 极简 manifest；
+          # 优先选含 luci-theme-argon 的那份，避免 head -1 取到极简 manifest 误报缺包。
+          BIN=""
+          for d in $(find bin/targets -type f -name '*.manifest' -printf '%h\n' 2>/dev/null | sort -u); do
+            if grep -qls '^luci-theme-argon ' "$d"/*.manifest 2>/dev/null; then BIN="$d"; break; fi
+            [ -z "$BIN" ] && BIN="$d"
+          done
+          if [ -n "$BIN" ]; then
+            bash devices/common/zero-common.sh verify .config "$BIN"
+          fi
+          # 校验和必须按 job 唯一命名：多机型/多分组 yml 的所有 job 会汇总到同一个
+          # Release，同名文件被 --clobber 覆盖，最终只剩最后完成那一个 job 的校验和
+          # （mt7981-20261220 丢了 108/109；mediatek_filogic_all-20261221 的 11 个
+          # target 都写成 sha256sums-all.txt，只剩 1 份）。
+          # 回退链必须落到唯一值：device > suffix，都没有时用 target，不能再用 all。
+          CK_SUFFIX="${DEVICE:-${RELEASE_SUFFIX:-$TARGET}}"
+          (cd "$OUT" && sha256sum ./* > "sha256sums-${CK_SUFFIX}.txt")
+          ls -lh "$OUT"
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          # 并行多机型时 artifact 必须按机型隔离，否则同名上传会冲突
+          name: firmware-${{ env.TARGET }}-${{ env.DEVICE || env.RELEASE_SUFFIX || 'all' }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: ${{ inputs.make_release }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 下载产物
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-${{ env.TARGET }}-${{ env.DEVICE || env.RELEASE_SUFFIX || 'all' }}
+          path: rel
+      - name: 统一固件文件名（immortalwrt-25.12-设备-日期）
+        run: |
+          DATE=$(TZ=Asia/Shanghai date +%Y%m%d)
+          D=rel
+          python3 - "$DATE" "$TARGET" "$D" <<'PYEOF'
+          import os, re, sys
+          PREFIX='immortalwrt-25.12-'
+          date=sys.argv[1]; default_dev=sys.argv[2]; d=sys.argv[3]
+          TYPES=('squashfs-sysupgrade','squashfs-factory','initramfs-kernel','initramfs','sysupgrade','factory','kernel','rootfs','sdcard','emmc','squashfs','ubi','trx','chk','stock','ubootmod')
+          EXTS=('.bin','.fip','.itb','.img','.gz','.ubi','.tar','.vmdk','.zip','.trx','.chk')
+          def keep(n): return bool(re.search(r'(^sha256sums|buildinfo$|\.manifest$|profiles\.json$|^packages)',n))
+          grouped = {}
+          for n in sorted(os.listdir(d)):
+              src = os.path.join(d, n)
+              if not os.path.isfile(src) or n.startswith(PREFIX) or keep(n): continue
+              stem, ext = os.path.splitext(n); compound = False
+              if stem.lower().endswith(('.img', '.bin', '.itb', '.tar', '.vmdk')) and ext.lower() in ('.gz', '.xz', '.zst', '.bz2'):
+                  base, second = os.path.splitext(stem); stem, ext = base, second + ext; compound = True
+              if ext.lower() not in EXTS and not compound: continue
+              s = re.sub(r'^(?:openwrt|glowrt|immortalwrt|kwrt|lede|zerowrt|istoreos)-', '', stem, flags=re.I)
+              s = re.sub(r'^[0-9][0-9.]+-snapshot-r[0-9]+-[0-9a-f]{7,}-', '', s, flags=re.I)
+              s = re.sub(r'^(?:mediatek|ramips|qualcommax|qualcommbe|ipq806x|ath79|armsr|amlogic|rockchip|sunxi|mvebu|airoha|x86)[-_][\w-]*?-', '', s, flags=re.I)
+              fwtype = ''; dev = s
+              for t in sorted(TYPES, key=len, reverse=True):
+                  if s.endswith('-' + t): fwtype = t; dev = s[:-(len(t) + 1)]; break
+              dev = re.sub(r'[^\w.-]', '_', dev or default_dev)
+              grouped.setdefault(dev, []).append((fwtype, ext, src, n))
+          priority = ('squashfs-sysupgrade', 'sysupgrade', 'squashfs-factory', 'factory',
+                      'squashfs', 'ubi', 'trx', 'chk', 'itb', 'bin', 'img')
+          for dev, items in sorted(grouped.items()):
+              items.sort(key=lambda x: (priority.index(x[0]) if x[0] in priority else len(priority), x[3]))
+              for idx, (fwtype, ext, src, n) in enumerate(items):
+                  new = f'{PREFIX}{dev}-{date}' + ('' if idx == 0 else f'-{fwtype}') + ext
+                  dst = os.path.join(d, new)
+                  if dst == src: continue
+                  if os.path.exists(dst): os.remove(dst)
+                  os.rename(src, dst); print('RENAME', n, '->', new)
+          PYEOF
+      - name: 发布 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          DATE=$(TZ=Asia/Shanghai date +%Y%m%d)
+          # 一个 yml 对应一个 Release。Release tag 只认 release_tag，缺失时退回 target：
+          #   release_tag（一个 yml 只声明一次，所有分组/机型共用）> target
+          # 不再从 release_suffix 推导，也不再剥离 -gN 后缀——那种做法要求
+          # "suffix 既唯一又相同"，只能靠命名约定勉强成立，任何漏写就碎成一堆 Release。
+          # 同一天多次成功构建（失败重试、手动补跑）时，只按日期命名会让后一次命中
+          # 前一次已存在的 Release：跳过 create 并 --clobber 覆盖旧资产，Release 说明
+          # 仍指向旧运行，看起来就像这次没有发布 Release（run 51241000872 实测）。
+          # 追加 run number：同一次 run 的所有 matrix job 仍然汇总到同一个 Release，
+          # 不同 run 各自独立创建，重跑同一 run 时仍幂等覆盖。
+          if [ -z "${RELEASE_TAG}" ]; then
+            echo "::warning::未指定 release_tag，按 target 命名。多机型/多分组 yml 必须显式声明 release_tag，否则每个 job 会各自建一个 Release"
+          fi
+          DEV_NAME="${RELEASE_TAG:-$TARGET}"
+          TAG="${TAG_PREFIX}-${DEV_NAME}-${DATE}-r${GITHUB_RUN_NUMBER}"
+          TITLE="$TAG"
+          echo "Release tag: $TAG（本 job 的 artifact 后缀: ${DEVICE:-${RELEASE_SUFFIX:-all}}）"
+          {
+            echo "### ImmortalWrt 机型：${DEV_NAME}"
+            echo "- 主题：argon + 自定义登录背景"
+            echo "- Web：LuCI + 中文 + quickstart 首页（内置 iStore 入口）"
+            echo "- 软件中心：>=128M 闪存机型注入 iStore / taskd / nginx"
+            echo "- 包格式：IPK/opkg（无 apk）"
+            echo "- 缓存：ccache（argon/quickstart/iStore/nginx/taskd 等包加速）"
+            echo "- 运行：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > notes.md
+          # 多个并行 job 同时 create 同一 tag 会竞态：加 5 次重试 + view 复查
+          created=0
+          for i in 1 2 3 4 5; do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+                --title "$TITLE" --notes-file notes.md >/dev/null 2>&1 || true
+              created=1; break
+            fi
+            if gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+                 --title "$TITLE" --notes-file notes.md >/dev/null 2>&1; then created=1; break; fi
+            sleep $((i*3))
+          done
+          [ "$created" -eq 1 ] || { echo "::error::Release 创建失败 $TAG"; exit 1; }
+          ok=0
+          for i in 1 2 3 4 5; do
+            if gh release upload "$TAG" rel/* --repo "$GITHUB_REPOSITORY" --clobber; then ok=1; break; fi
+            sleep 10
+          done
+          [ "$ok" -eq 1 ] || { echo "::error::Release 上传失败"; exit 1; }

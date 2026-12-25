@@ -1,0 +1,38 @@
+name: 🛠️ ImmortalWrt · 其他 Target（手动触发）
+
+# 收纳未被按平台 yml 覆盖的机型（armsr / ath79 / mvebu / sunxi）。
+# 无定时 cron，仅在 Actions 手动触发；如后续要纳入定时，取消下面 schedule 注释即可。
+on:
+  schedule:
+    - cron: '20 8 * * 5'   # 每周五依次顺延 · other_targets（北京时间 16:20）
+  # schedule:
+  #   - cron: '0 8 * * 5'
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target:
+          - armsr_armv8
+          - ath79_nand
+          - mvebu_cortexa9
+          - sunxi_cortexa53
+          - sunxi_cortexa7
+    uses: ./.github/workflows/glowrt-build.yml
+    with:
+      release_tag: other_targets
+      tag_prefix: immortalwrt-25.12
+      target: ${{ matrix.target }}
+      make_release: ${{ inputs.make_release != false }}
+    secrets: inherit

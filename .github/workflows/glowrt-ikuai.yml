@@ -1,0 +1,45 @@
+name: 🛠️ ImmortalWrt · iKuai Q3000/Q6000（MT7986）
+
+# 单一可信构建入口 glowrt-build.yml：devices/ 配方驱动 + ccache 8G +
+# argon / 中文 / quickstart / iStore(>=128M) / IPK / 后台 10.1.0.1 root:root。
+on:
+  schedule:
+    - cron: '20 2 * * 5'   # 每周五依次顺延 · ikuai（北京时间 10:20）
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: glowrt-mediatek_filogic_ikuai
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 编译 ${{ matrix.suffix }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - device: ikuai_q3000
+            suffix: ikuai_q3000
+          - device: ikuai_q6000
+            suffix: ikuai_q6000
+          - device: ikuai_q6000-emmc
+            suffix: ikuai_q6000-emmc
+    uses: ./.github/workflows/glowrt-build.yml
+    with:
+      release_tag: ikuai
+      tag_prefix: immortalwrt-25.12
+      target: mediatek_filogic_ikuai
+      device: ${{ matrix.device }}
+      cache_key: ${{ matrix.device }}
+      release_suffix: ${{ matrix.suffix }}
+      make_release: ${{ inputs.make_release != false }}
+    secrets: inherit

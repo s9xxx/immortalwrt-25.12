@@ -1,0 +1,66 @@
+name: 🛠️ ImmortalWrt · 高通 IPQ806x（机型分组并行）
+
+# 机型分组并行：把该 target 的 ALL_PROFILES 机型按组轮询分配到多个 job 并行编译。
+# 每组独立 ccache（cache_key）与 Release tag（release_suffix），编译走 glowrt-build.yml。
+# device_group/total 由 glowrt-build.yml 在 defconfig 后按组过滤机型（关闭 ALL_PROFILES）。
+on:
+  schedule:
+    - cron: '40 2 * * 5'   # 每周五依次顺延 · ipq806x（北京时间 10:40）
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: glowrt-groupbuild-glowrt-ipq806x.yml
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 编译组 ${{ matrix.device_group }}/${{ matrix.device_group_total }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+                  - target: ipq806x_generic
+                    device_group: '0'
+                    device_group_total: '5'
+                    release_suffix: ipq806x_generic-g0
+                    cache_key: ipq806x_generic-g0
+                  - target: ipq806x_generic
+                    device_group: '1'
+                    device_group_total: '5'
+                    release_suffix: ipq806x_generic-g1
+                    cache_key: ipq806x_generic-g1
+                  - target: ipq806x_generic
+                    device_group: '2'
+                    device_group_total: '5'
+                    release_suffix: ipq806x_generic-g2
+                    cache_key: ipq806x_generic-g2
+                  - target: ipq806x_generic
+                    device_group: '3'
+                    device_group_total: '5'
+                    release_suffix: ipq806x_generic-g3
+                    cache_key: ipq806x_generic-g3
+                  - target: ipq806x_generic
+                    device_group: '4'
+                    device_group_total: '5'
+                    release_suffix: ipq806x_generic-g4
+                    cache_key: ipq806x_generic-g4
+    uses: ./.github/workflows/glowrt-build.yml
+    with:
+      release_tag: ipq806x
+      tag_prefix: immortalwrt-25.12
+      target: ${{ matrix.target }}
+      device_group: ${{ matrix.device_group }}
+      device_group_total: ${{ matrix.device_group_total }}
+      release_suffix: ${{ matrix.release_suffix }}
+      cache_key: ${{ matrix.cache_key }}
+      make_release: ${{ inputs.make_release != false }}
+    secrets: inherit

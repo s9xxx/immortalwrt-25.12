@@ -1,0 +1,25 @@
+name: 🛠️ ImmortalWrt · Globitel BT-R320（MT7981 eMMC，手动入口）
+
+# 定时构建由 glowrt-kwrt-btr320.yml 承担；本入口使用非 vendor 配方做对照验证。
+on:
+  schedule:
+    - cron: '20 1 * * 5'   # 每周五依次顺延 · bt_r320（北京时间 09:20）
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/glowrt-build.yml
+    with:
+      release_tag: bt_r320
+      tag_prefix: immortalwrt-25.12
+      target: mediatek_filogic_bt_r320
+      make_release: ${{ inputs.make_release != false }}
+    secrets: inherit

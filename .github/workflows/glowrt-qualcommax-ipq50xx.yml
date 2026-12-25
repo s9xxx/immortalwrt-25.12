@@ -1,0 +1,82 @@
+name: 🛠️ ImmortalWrt · IPQ50xx 全机型（机型分组并行）
+
+# 机型分组并行：把该 target 的 29 个 OpenWrt 官方机型按组轮询分配到多个 job 并行编译。
+# 每组独立 ccache（cache_key）与 Release tag（release_suffix），编译走 glowrt-build.yml。
+# device_group/total 由 glowrt-build.yml 在 defconfig 后按组过滤机型（静态清单 29 机型）。
+# 2026-12-20：补全官方全部机型，分组由 4 增至 8（每组约 3-4 台）。
+on:
+  schedule:
+    - cron: '40 8 * * 5'   # 每周五依次顺延 · qualcommax_ipq50xx（北京时间 16:40）
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: glowrt-groupbuild-glowrt-qualcommax-ipq50xx.yml
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 编译组 ${{ matrix.device_group }}/${{ matrix.device_group_total }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+                  - target: qualcommax_ipq50xx
+                    device_group: '0'
+                    device_group_total: '8'
+                    release_suffix: qualcommax_ipq50xx-g0
+                    cache_key: qualcommax_ipq50xx-g0
+                  - target: qualcommax_ipq50xx
+                    device_group: '1'
+                    device_group_total: '8'
+                    release_suffix: qualcommax_ipq50xx-g1
+                    cache_key: qualcommax_ipq50xx-g1
+                  - target: qualcommax_ipq50xx
+                    device_group: '2'
+                    device_group_total: '8'
+                    release_suffix: qualcommax_ipq50xx-g2
+                    cache_key: qualcommax_ipq50xx-g2
+                  - target: qualcommax_ipq50xx
+                    device_group: '3'
+                    device_group_total: '8'
+                    release_suffix: qualcommax_ipq50xx-g3
+                    cache_key: qualcommax_ipq50xx-g3
+                  - target: qualcommax_ipq50xx
+                    device_group: '4'
+                    device_group_total: '8'
+                    release_suffix: qualcommax_ipq50xx-g4
+                    cache_key: qualcommax_ipq50xx-g4
+                  - target: qualcommax_ipq50xx
+                    device_group: '5'
+                    device_group_total: '8'
+                    release_suffix: qualcommax_ipq50xx-g5
+                    cache_key: qualcommax_ipq50xx-g5
+                  - target: qualcommax_ipq50xx
+                    device_group: '6'
+                    device_group_total: '8'
+                    release_suffix: qualcommax_ipq50xx-g6
+                    cache_key: qualcommax_ipq50xx-g6
+                  - target: qualcommax_ipq50xx
+                    device_group: '7'
+                    device_group_total: '8'
+                    release_suffix: qualcommax_ipq50xx-g7
+                    cache_key: qualcommax_ipq50xx-g7
+    uses: ./.github/workflows/glowrt-build.yml
+    with:
+      release_tag: qualcommax_ipq50xx
+      tag_prefix: immortalwrt-25.12
+      target: ${{ matrix.target }}
+      device_group: ${{ matrix.device_group }}
+      device_group_total: ${{ matrix.device_group_total }}
+      release_suffix: ${{ matrix.release_suffix }}
+      cache_key: ${{ matrix.cache_key }}
+      make_release: ${{ inputs.make_release != false }}
+    secrets: inherit

@@ -1,0 +1,51 @@
+name: 🛠️ ImmortalWrt · 移植机型（lede 缺口 + WMA301）
+
+# 单一可信构建入口 glowrt-build.yml：devices/ 配方驱动 + ccache 8G +
+# argon / 中文 / quickstart / iStore(>=128M) / IPK / 后台 10.1.0.1 root:root。
+on:
+  schedule:
+    - cron: '0 5 * * 5'   # 每周五依次顺延 · kwrt_targets（北京时间 13:00）
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 编译完成后发布 Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: glowrt-mediatek_filogic_lede_gap
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 编译 ${{ matrix.suffix }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - device: imou_lc-hx3001
+            suffix: imou_lc-hx3001
+          - device: tenda_be12-pro
+            suffix: tenda_be12-pro
+          - device: tplink_wma301
+            suffix: tplink_wma301
+          - device: tplink_wma301-stock
+            suffix: tplink_wma301-stock
+          - device: tplink_wma301_2.1
+            suffix: tplink_wma301_2.1
+          - device: tplink_wma301-ubootmod
+            suffix: tplink_wma301-ubootmod
+    uses: ./.github/workflows/glowrt-build.yml
+    with:
+      release_tag: kwrt_targets
+      tag_prefix: immortalwrt-25.12
+      target: mediatek_filogic_lede_gap
+      device: ${{ matrix.device }}
+      cache_key: ${{ matrix.device }}
+      release_suffix: ${{ matrix.suffix }}
+      make_release: ${{ inputs.make_release != false }}
+    secrets: inherit
