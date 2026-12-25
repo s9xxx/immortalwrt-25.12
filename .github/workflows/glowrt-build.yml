@@ -261,18 +261,7 @@ jobs:
               # "cannot stat .../aarch64-openwrt-linux*/fficonfig.h"。
               # 改为在 PKG_BUILD_DIR 下递归定位，兼容两种布局。
               if [ -f feeds/packages/libs/libffi/Makefile ]; then
-                python3 - feeds/packages/libs/libffi/Makefile <<'PY'
-import sys
-p = sys.argv[1]
-s = open(p, encoding='utf-8').read()
-old = '\t$(CP) \\\n\t\t$(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h \\\n\t\t$(1)/usr/include/'
-new = '\tfind $(PKG_BUILD_DIR) -name fficonfig.h -exec $(CP) {} $(1)/usr/include/ \\;'
-if old in s:
-    open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
-    print('[ok] libffi InstallDev: 递归定位 fficonfig.h')
-else:
-    print('[warn] libffi Makefile 结构与预期不同，跳过补丁')
-PY
+                python3 -c 'import sys; p=sys.argv[1]; s=open(p,encoding="utf-8").read(); old="\t$(CP) \\\n\t\t$(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h \\\n\t\t$(1)/usr/include/"; new="\tfind $(PKG_BUILD_DIR) -name fficonfig.h -exec $(CP) {} $(1)/usr/include/ \\;"; assert old in s, "libffi Makefile pattern missing"; open(p,"w",encoding="utf-8").write(s.replace(old,new,1)); print("[ok] libffi InstallDev: recursive fficonfig.h")' feeds/packages/libs/libffi/Makefile
               fi
               exit 0
             fi
