@@ -14,6 +14,7 @@ set -e
 
 python3 - <<'PYEOF'
 import io
+import re
 
 def load(p):
     return io.open(p, encoding='utf-8', newline='').read()
@@ -72,16 +73,15 @@ s = load(p)
 
 if 'philips,hy3000' not in s:
     # 3a) lan1 lan2 lan3 + wan（MT7531 三个 LAN 口）
-    a = '''\trouterich,ax3000|\\
-\trouterich,ax3000-ubootmod|\\
-\trouterich,be7200|\\
-\ttenbay,wr3000k|\\
-\tteralink,tl3020-256mb)
-\t\tucidef_set_interfaces_lan_wan "lan1 lan2 lan3" wan
-'''
-    assert s.count(a) == 1, '02_network lan/wan 组锚点数量异常: %d' % s.count(a)
-    s = s.replace(a, a.replace('\trouterich,ax3000|\\\n',
-                               '\tphilips,hy3000|\\\n\trouterich,ax3000|\\\n', 1))
+    # 只锚定 routerich,ax3000 单条（上游会随时增删该组机型，例如 25.12 已加
+    # qihoo,360t7 / qihoo,360t7-ubi / tplink,tl-7dr7250-v1），插入后再校验
+    # philips,hy3000 与 "lan1 lan2 lan3" wan 位于同一个 case 组。
+    a = '\trouterich,ax3000|\\\n'
+    assert s.count(a) == 1, '02_network routerich,ax3000 锚点数量异常: %d' % s.count(a)
+    s = s.replace(a, '\tphilips,hy3000|\\\n' + a, 1)
+    assert re.search(
+        r'\tphilips,hy3000\|\\\n(?:\t[^\n]*\|\\\n)*\t[^\n]*\)\n\t\tucidef_set_interfaces_lan_wan "lan1 lan2 lan3" wan\n',
+        s), '02_network philips,hy3000 未落在 lan1 lan2 lan3 + wan 组'
 
     # 3b) MAC：factory 分区 0x74 为 LAN，WAN = LAN + 1（与 lede 一致）
     a = '''\tqihoo,360t7)
