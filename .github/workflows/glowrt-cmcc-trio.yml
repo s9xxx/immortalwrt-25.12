@@ -48,7 +48,6 @@ jobs:
   cmcc_xr30_nand:
     name: CMCC XR30（NAND 普通版）
     uses: ./.github/workflows/glowrt-build.yml
-    uses: ./.github/workflows/glowrt-build.yml
     with:
       release_tag: cmcc_trio
       tag_prefix: immortalwrt-25.12
@@ -62,7 +61,6 @@ jobs:
   cmcc_rax3000m_nand:
     name: CMCC RAX3000M（NAND 128M 普通版）
     uses: ./.github/workflows/glowrt-build.yml
-    uses: ./.github/workflows/glowrt-build.yml
     with:
       release_tag: cmcc_trio
       tag_prefix: immortalwrt-25.12
@@ -75,7 +73,6 @@ jobs:
 
   cmcc_xr30_emmc:
     name: CMCC XR30 算力版（eMMC 64G）
-    uses: ./.github/workflows/glowrt-build.yml
     uses: ./.github/workflows/glowrt-build.yml
     with:
       release_tag: cmcc_trio
