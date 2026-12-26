@@ -472,7 +472,8 @@ jobs:
           mkdir -p files/etc/uci-defaults
           cat > files/etc/uci-defaults/97-rax3000me-wifi <<'EOS'
           #!/bin/sh
-          SSID_BASE='RAX3000ME'
+          SSID_BASE='immortalwrt'
+          g5=0
           i=0
           while [ "$i" -lt 10 ]; do
           	[ -n "$(ls -A /sys/class/ieee80211 2>/dev/null)" ] && break
@@ -490,7 +491,11 @@ jobs:
           		esac
           	fi
           	suffix=2.4G
-          	[ "$band" = "5g" ] && suffix=5G
+          	if [ "$band" = "5g" ]; then
+          		g5=$((g5 + 1))
+          		suffix=5G
+          		[ "$g5" -gt 1 ] && suffix="5G${g5}"
+          	fi
           	[ "$band" = "6g" ] && suffix=6G
           	uci -q set "wireless.$r.disabled=0"
           	uci -q set "wireless.$r.country=CN"
