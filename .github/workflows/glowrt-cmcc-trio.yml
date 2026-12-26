@@ -42,7 +42,7 @@ jobs:
       device: cmcc_rax3000m-emmc
       release_suffix: cmcc-rax3000m-emmc
       cache_key: cmcc-rax3000m-emmc
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
     secrets: inherit
 
   cmcc_xr30_nand:
@@ -55,7 +55,7 @@ jobs:
       device: cmcc_xr30-nand
       release_suffix: cmcc-xr30-nand
       cache_key: cmcc-xr30-nand
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
     secrets: inherit
 
   cmcc_rax3000m_nand:
@@ -68,7 +68,7 @@ jobs:
       device: cmcc_rax3000m-nand
       release_suffix: cmcc-rax3000m-nand
       cache_key: cmcc-rax3000m-nand
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
     secrets: inherit
 
   cmcc_xr30_emmc:
@@ -81,5 +81,5 @@ jobs:
       device: cmcc_xr30-emmc
       release_suffix: cmcc-xr30-emmc
       cache_key: cmcc-xr30-emmc
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
     secrets: inherit

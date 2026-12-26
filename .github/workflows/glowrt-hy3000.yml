@@ -37,5 +37,5 @@ jobs:
       release_tag: hy3000
       tag_prefix: immortalwrt-25.12
       target: ${{ matrix.target }}
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
     secrets: inherit

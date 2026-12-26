@@ -21,7 +21,7 @@ jobs:
       release_tag: airoha_an7581
       tag_prefix: immortalwrt-25.12
       target: airoha_an7581
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
       airoha_tune: true
       expected_image: nokia_xg-040g-md-ubi
     secrets: inherit

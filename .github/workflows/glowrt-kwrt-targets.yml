@@ -47,5 +47,5 @@ jobs:
       device: ${{ matrix.device }}
       cache_key: ${{ matrix.device }}
       release_suffix: ${{ matrix.suffix }}
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
     secrets: inherit

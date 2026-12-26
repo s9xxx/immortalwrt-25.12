@@ -21,5 +21,5 @@ jobs:
       release_tag: bt_r320
       tag_prefix: immortalwrt-25.12
       target: mediatek_filogic_bt_r320
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
     secrets: inherit

@@ -30,7 +30,7 @@ jobs:
       release_tag: airoha
       tag_prefix: immortalwrt-25.12
       target: ${{ matrix.target }}
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
       airoha_tune: true
       # 锁定 Nokia XG-040G-MD-UBI 可刷 ITB 格式（sysupgrade.itb + initramfs-recovery.itb），
       # 与 run 51089988240 / immortalwrt-25.12-airoha_an7581-20261223 产物一致，防止刷不进去

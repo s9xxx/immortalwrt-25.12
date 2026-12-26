@@ -97,5 +97,5 @@ jobs:
       device_group_total: ${{ matrix.device_group_total }}
       release_suffix: ${{ matrix.release_suffix }}
       cache_key: ${{ matrix.cache_key }}
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
     secrets: inherit

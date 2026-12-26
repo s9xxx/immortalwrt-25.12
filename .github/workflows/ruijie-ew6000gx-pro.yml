@@ -23,5 +23,5 @@ jobs:
       target: vendor_ew6000gxpro_ruijie_ew-6000gx-pro
       vendor_pack: ew6000gxpro
       vendor_patch_level: none
-      make_release: ${{ inputs.make_release != false }}
+      make_release: ${{ github.event_name != 'workflow_dispatch' || inputs.make_release }}
     secrets: inherit
