@@ -8,21 +8,23 @@ cd "$ROOT"
 # ---- 1) 无线默认 SSID ----
 # 25.12 首次启动由 wifi-scripts/lib/wifi/mac80211.uc 生成 /etc/config/wireless，
 # 默认 SSID 写死 OpenWrt。这里按 band 注入品牌名：
-#   2.4G -> ImmortalWrt-2.4G ; 第一个 5G -> ImmortalWrt-5G ; 第二个 5G -> ImmortalWrt-5G2 ; 6G -> ImmortalWrt-6G
+#   2.4G -> immortalwrt-2.4G ; 第一个 5G -> immortalwrt-5G ; 第二个 5G -> immortalwrt-5G2 ; 6G -> immortalwrt-6G
 # 名称来自 devices/common/ui-profile.conf（单一事实源）。
-SSID_2G="ImmortalWrt-2.4G"
-SSID_5G="ImmortalWrt-5G"
-SSID_6G="ImmortalWrt-6G"
+SSID_2G="immortalwrt-2.4G"
+SSID_5G="immortalwrt-5G"
+SSID_5G2="immortalwrt-5G2"
+SSID_6G="immortalwrt-6G"
 PROFILE="$ROOT/devices/common/ui-profile.conf"
 if [ -f "$PROFILE" ]; then
   . "$PROFILE"
   SSID_2G="${WIFI_SSID_2G:-$SSID_2G}"
   SSID_5G="${WIFI_SSID_5G:-$SSID_5G}"
+  SSID_5G2="${WIFI_SSID_5G2:-$SSID_5G2}"
   SSID_6G="${WIFI_SSID_6G:-$SSID_6G}"
 fi
-python3 - "$ROOT" "$SSID_2G" "$SSID_5G" "$SSID_6G" <<'PY'
+python3 - "$ROOT" "$SSID_2G" "$SSID_5G" "$SSID_5G2" "$SSID_6G" <<'PY'
 import io, os, sys
-root, s2, s5, s6 = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+root, s2, s5, s52, s6 = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 cands = [
     os.path.join(root, 'package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc'),
     os.path.join(root, 'package/base-files/files/lib/wifi/mac80211.uc'),
@@ -50,7 +52,7 @@ for line in s.splitlines(True):
     if not injected and 'band_name = lc(band_name);' in line:
         ind = line[:len(line) - len(line.lstrip())]
         out += [line, '\n',
-                ind + 'let glowrt_ssid = "ImmortalWrt";\n',
+                ind + 'let glowrt_ssid = "immortalwrt";\n',
                 ind + 'if (band_name == "2g")\n',
                 ind + '\tglowrt_ssid = "%s";\n' % s2,
                 ind + 'else if (band_name == "5g") {\n',
@@ -58,7 +60,7 @@ for line in s.splitlines(True):
                 ind + '\tif (glowrt_5g == 1)\n',
                 ind + '\t\tglowrt_ssid = "%s";\n' % s5,
                 ind + '\telse\n',
-                ind + '\t\tglowrt_ssid = "%s" + glowrt_5g;\n' % s5,
+                ind + '\t\tglowrt_ssid = "%s";\n' % s52,
                 ind + '}\n',
                 ind + 'else if (band_name == "6g")\n',
                 ind + '\tglowrt_ssid = "%s";\n' % s6]
@@ -76,7 +78,7 @@ else:
         s = s.replace(old, new)
     else:
         print('::warning::[ui-brand] mac80211.uc 未匹配默认 SSID 行，SSID 未改')
-    print('[ui-brand] WiFi SSID 已设：2.4G=%s / 5G=%s(第2个5G自动+序号) / 6G=%s' % (s2, s5, s6))
+    print('[ui-brand] WiFi SSID 已设：2.4G=%s / 5G=%s / 5G2=%s / 6G=%s' % (s2, s5, s52, s6))
 io.open(p, 'w', encoding='utf-8', newline='\n').write(s)
 PY
 
