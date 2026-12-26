@@ -1,0 +1,123 @@
+name: 📦 手动补发 Release（从已有 Run 产物）
+
+# 用于定时构建 release job 被跳过时，直接从已成功 Run 的 artifacts 补发 Release。
+# jobs_json 格式：[{"run_id": 51817112024, "release_tag": "qualcommax", "date": "20261226"}]
+on:
+  workflow_dispatch:
+    inputs:
+      jobs_json:
+        description: '补发任务 JSON 数组'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publish-release-from-run
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        item: ${{ fromJSON(inputs.jobs_json) }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RUN_ID: ${{ matrix.item.run_id }}
+      RELEASE_TAG: ${{ matrix.item.release_tag }}
+      TAG_PREFIX: ${{ matrix.item.tag_prefix || 'immortalwrt-25.12' }}
+      DATE: ${{ matrix.item.date }}
+    steps:
+      - name: 下载该 Run 的所有编译产物
+        run: |
+          set -e
+          mkdir -p "dl/$RUN_ID" rel
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "dl/$RUN_ID"
+          find "dl/$RUN_ID" -type f -exec cp -f {} rel/ \;
+          echo "RAW_FILES=$(find rel -type f | wc -l)"
+          du -sh rel
+      - name: 统一固件文件名（immortalwrt-25.12-设备-日期）
+        run: |
+          python3 - "$DATE" "$RELEASE_TAG" <<'PYEOF'
+          import os, re, sys
+          PREFIX='immortalwrt-25.12-'
+          date=sys.argv[1]; default_dev=sys.argv[2]; d='rel'
+          TYPES=('squashfs-sysupgrade','squashfs-factory','initramfs-kernel','initramfs','sysupgrade','factory','kernel','rootfs','sdcard','emmc','squashfs','ubi','trx','chk','stock','ubootmod')
+          EXTS=('.bin','.fip','.itb','.img','.gz','.ubi','.tar','.vmdk','.zip','.trx','.chk')
+          def keep(n): return bool(re.search(r'(^sha256sums|buildinfo$|\.manifest$|profiles\.json$|^packages)',n))
+          grouped = {}
+          for n in sorted(os.listdir(d)):
+              src = os.path.join(d, n)
+              if not os.path.isfile(src) or n.startswith(PREFIX) or keep(n): continue
+              stem, ext = os.path.splitext(n); compound = False
+              if stem.lower().endswith(('.img', '.bin', '.itb', '.tar', '.vmdk')) and ext.lower() in ('.gz', '.xz', '.zst', '.bz2'):
+                  base, second = os.path.splitext(stem); stem, ext = base, second + ext; compound = True
+              if ext.lower() not in EXTS and not compound: continue
+              s = re.sub(r'^(?:openwrt|glowrt|immortalwrt|kwrt|lede|zerowrt|istoreos)-', '', stem, flags=re.I)
+              s = re.sub(r'^[0-9][0-9.]+-snapshot-r[0-9]+-[0-9a-f]{7,}-', '', s, flags=re.I)
+              s = re.sub(r'^(?:mediatek|ramips|qualcommax|qualcommbe|ipq806x|ath79|armsr|amlogic|rockchip|sunxi|mvebu|airoha|x86)[-_][\w-]*?-', '', s, flags=re.I)
+              fwtype = ''; dev = s
+              for t in sorted(TYPES, key=len, reverse=True):
+                  if s.endswith('-' + t): fwtype = t; dev = s[:-(len(t) + 1)]; break
+              dev = re.sub(r'[^\w.-]', '_', dev or default_dev)
+              grouped.setdefault(dev, []).append((fwtype, ext, src, n))
+          priority = ('squashfs-sysupgrade', 'sysupgrade', 'squashfs-factory', 'factory',
+                      'squashfs', 'ubi', 'trx', 'chk', 'itb', 'bin', 'img')
+          removed = 0
+          for dev, items in sorted(grouped.items()):
+              items.sort(key=lambda x: (priority.index(x[0]) if x[0] in priority else len(priority), x[3]))
+              for idx, (fwtype, ext, src, n) in enumerate(items):
+                  new = f'{PREFIX}{dev}-{date}' + ('' if idx == 0 else f'-{fwtype}') + ext
+                  dst = os.path.join(d, new)
+                  if dst == src: continue
+                  if os.path.exists(dst): os.remove(dst)
+                  os.rename(src, dst); print('RENAME', n, '->', new)
+          for n in sorted(os.listdir(d)):
+              src = os.path.join(d, n)
+              if os.path.isfile(src) and not (n.startswith(PREFIX) or keep(n)):
+                  stem, ext = os.path.splitext(n)
+                  if ext.lower() in EXTS or (stem.lower().endswith(('.img','.bin','.itb','.tar','.vmdk')) and ext.lower() in ('.gz','.xz','.zst','.bz2')):
+                      pass
+                  else:
+                      os.remove(src); removed += 1
+          print('EXTRA_REMOVED', removed, 'FINAL', len([n for n in os.listdir(d) if os.path.isfile(os.path.join(d,n))]))
+          PYEOF
+      - name: 创建 Release 并上传固件
+        run: |
+          set -e
+          RUN_NUMBER=$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json number --jq .number)
+          TAG="${TAG_PREFIX}-${RELEASE_TAG}-${DATE}-r${RUN_NUMBER}"
+          echo "Publishing $TAG from run $RUN_ID (#$RUN_NUMBER)"
+          {
+            echo "### ImmortalWrt 机型：${RELEASE_TAG}（补发）"
+            echo "- 主题：argon + 自定义登录背景"
+            echo "- Web：LuCI + 中文 + quickstart 首页（内置 iStore 入口）"
+            echo "- 软件中心：>=128M 闪存机型注入 iStore / taskd / nginx"
+            echo "- 包格式：IPK/opkg（无 apk）"
+            echo "- 后台地址：10.0.0.1 / root"
+            echo "- 源构建：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ env.RUN_ID }}"
+          } > notes.md
+          created=0
+          for i in 1 2 3 4 5; do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md >/dev/null 2>&1 || true
+              created=1; break
+            fi
+            if gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md >/dev/null 2>&1; then
+              created=1; break
+            fi
+            sleep $((i*3))
+          done
+          [ "$created" -eq 1 ] || { echo "::error::Release 创建失败 $TAG"; exit 1; }
+          ok=0
+          for i in 1 2 3 4 5; do
+            if gh release upload "$TAG" rel/* --repo "$GITHUB_REPOSITORY" --clobber; then ok=1; break; fi
+            sleep 10
+          done
+          [ "$ok" -eq 1 ] || { echo "::error::Release 上传失败 $TAG"; exit 1; }
+          echo "DONE $TAG assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets|length')"
