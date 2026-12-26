@@ -605,10 +605,11 @@ jobs:
           TYPES=('squashfs-sysupgrade','squashfs-factory','initramfs-kernel','initramfs','sysupgrade','factory','kernel','rootfs','sdcard','emmc','squashfs','ubi','trx','chk','stock','ubootmod')
           EXTS=('.bin','.fip','.itb','.img','.gz','.ubi','.tar','.vmdk','.zip','.trx','.chk')
           def keep(n): return bool(re.search(r'(^sha256sums|buildinfo$|\.manifest$|profiles\.json$|^packages)',n))
+          def already(n): return bool(re.match(r'^immortalwrt-25\.12-[\w.-]+-\d{8}(?:-|\.)', n))
           grouped = {}
           for n in sorted(os.listdir(d)):
               src = os.path.join(d, n)
-              if not os.path.isfile(src) or n.startswith(PREFIX) or keep(n): continue
+              if not os.path.isfile(src) or already(n) or keep(n): continue
               stem, ext = os.path.splitext(n); compound = False
               if stem.lower().endswith(('.img', '.bin', '.itb', '.tar', '.vmdk')) and ext.lower() in ('.gz', '.xz', '.zst', '.bz2'):
                   base, second = os.path.splitext(stem); stem, ext = base, second + ext; compound = True
