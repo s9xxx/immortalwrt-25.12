@@ -594,7 +594,15 @@ jobs:
         with:
           name: firmware-${{ env.TARGET }}-${{ env.DEVICE || env.RELEASE_SUFFIX || 'all' }}
           path: rel
-      - name: 统一固件文件名（immortalwrt-25.12-设备-日期）
+      - name: Airoha 仅保留合规 ITB（排除 initramfs-kernel.bin）
+        if: ${{ env.EXPECTED_IMAGE != '' }}
+        run: |
+          set -e
+          find rel -maxdepth 1 -type f -name '*initramfs-kernel.bin' -delete
+          find rel -maxdepth 1 -type f ! -name '*squashfs-sysupgrade.itb' \
+               ! -name '*initramfs-recovery.itb' ! -name 'sha256sums*' -delete
+          ls -lh rel
+      - name: 统一固件文件名（immortalwrt-25.12-设备-日期-固件类型）
         run: |
           DATE=$(TZ=Asia/Shanghai date +%Y%m%d)
           D=rel
@@ -624,10 +632,17 @@ jobs:
               grouped.setdefault(dev, []).append((fwtype, ext, src, n))
           priority = ('squashfs-sysupgrade', 'sysupgrade', 'squashfs-factory', 'factory',
                       'squashfs', 'ubi', 'trx', 'chk', 'itb', 'bin', 'img')
+          used = set()
           for dev, items in sorted(grouped.items()):
               items.sort(key=lambda x: (priority.index(x[0]) if x[0] in priority else len(priority), x[3]))
               for idx, (fwtype, ext, src, n) in enumerate(items):
-                  new = f'{PREFIX}{dev}-{date}' + ('' if idx == 0 else f'-{fwtype}') + ext
+                  new = f'{PREFIX}{dev}-{date}' + (f'-{fwtype}' if fwtype else '') + ext
+                  dst = os.path.join(d, new)
+                  if new in used and dst != src:
+                      stem, e = os.path.splitext(new)
+                      new = f'{stem}-{idx}{e}'
+                      dst = os.path.join(d, new)
+                  used.add(new)
                   dst = os.path.join(d, new)
                   if dst == src: continue
                   if os.path.exists(dst): os.remove(dst)

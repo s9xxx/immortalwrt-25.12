@@ -41,7 +41,7 @@ jobs:
           find "dl/$RUN_ID" -type f -exec cp -f {} rel/ \;
           echo "RAW_FILES=$(find rel -type f | wc -l)"
           du -sh rel
-      - name: 统一固件文件名（immortalwrt-25.12-设备-日期）
+      - name: 统一固件文件名（immortalwrt-25.12-设备-日期-固件类型）
         run: |
           python3 - "$DATE" "$RELEASE_TAG" <<'PYEOF'
           import os, re, sys
@@ -51,6 +51,14 @@ jobs:
           EXTS=('.bin','.fip','.itb','.img','.gz','.ubi','.tar','.vmdk','.zip','.trx','.chk')
           def keep(n): return bool(re.search(r'(^sha256sums|buildinfo$|\.manifest$|profiles\.json$|^packages)',n))
           def already(n): return bool(re.match(r'^immortalwrt-25\.12-[\w.-]+-\d{8}(?:-|\.)', n))
+          if default_dev in ('airoha', 'airoha_an7581'):
+              for n in list(os.listdir(d)):
+                  p = os.path.join(d, n)
+                  if not os.path.isfile(p): continue
+                  if n.startswith('sha256sums') or n.endswith('squashfs-sysupgrade.itb') or n.endswith('initramfs-recovery.itb'):
+                      continue
+                  os.remove(p)
+                  print('ARIOHA_SKIP', n)
           grouped = {}
           for n in sorted(os.listdir(d)):
               src = os.path.join(d, n)
@@ -70,10 +78,17 @@ jobs:
           priority = ('squashfs-sysupgrade', 'sysupgrade', 'squashfs-factory', 'factory',
                       'squashfs', 'ubi', 'trx', 'chk', 'itb', 'bin', 'img')
           removed = 0
+          used = set()
           for dev, items in sorted(grouped.items()):
               items.sort(key=lambda x: (priority.index(x[0]) if x[0] in priority else len(priority), x[3]))
               for idx, (fwtype, ext, src, n) in enumerate(items):
-                  new = f'{PREFIX}{dev}-{date}' + ('' if idx == 0 else f'-{fwtype}') + ext
+                  new = f'{PREFIX}{dev}-{date}' + (f'-{fwtype}' if fwtype else '') + ext
+                  dst = os.path.join(d, new)
+                  if new in used and dst != src:
+                      stem, e = os.path.splitext(new)
+                      new = f'{stem}-{idx}{e}'
+                      dst = os.path.join(d, new)
+                  used.add(new)
                   dst = os.path.join(d, new)
                   if dst == src: continue
                   if os.path.exists(dst): os.remove(dst)
