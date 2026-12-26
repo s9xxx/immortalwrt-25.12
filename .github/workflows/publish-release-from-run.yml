@@ -119,8 +119,8 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | while read -r a; do
             case "$a" in
               sha256sums*) continue ;;
-              immortalwrt-25.12-*-????????-*) continue ;;
-              *) echo "DELETE OLD ASSET $a"; gh release delete-asset "$TAG" "$a" --repo "$GITHUB_REPOSITORY" -y || true ;;
+              *) if [[ "$a" =~ ^immortalwrt-25\.12-.*-[0-9]{8}([.-]|\$) ]]; then continue; fi
+                 echo "DELETE OLD ASSET $a"; gh release delete-asset "$TAG" "$a" --repo "$GITHUB_REPOSITORY" -y || true ;;
             esac
           done
           ok=0
