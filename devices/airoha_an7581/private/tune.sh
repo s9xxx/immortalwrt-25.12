@@ -133,6 +133,29 @@ case "$CMD" in
     log "files overlay 已铺开：sysctl / RPS / CPU governor / NPU 默认卸载 / PPE bind_rate"
     ;;
 
+  feeds)
+    log "修正 ONU feed Rust 构建兼容（25.12 源码树无 include/rust-package.mk）"
+    # naoki66/OpenWrt_ONU_CONFIG 2026-12-24 提交 1327bcfd 把两个 Rust 包的
+    # Makefile 从 feeds/packages/lang/rust/rust-package.mk 改成了
+    # $(INCLUDE_DIR)/rust-package.mk（即 include/rust-package.mk）。
+    # 25.12 源码树不含该文件，导致：
+    #   Makefile:15: .../include/rust-package.mk: No such file or directory
+    #   ERROR: package/feeds/onu/airoha-pon-daemons / airoha-ponctl failed to build
+    # 仅对 airoha_tune=true 的 AN7581 回退到 25.12 兼容写法，不影响其它 target。
+    for f in "$TOP/feeds/onu/airoha-pon-daemons/Makefile" \
+             "$TOP/feeds/onu/airoha-ponctl/Makefile"; do
+      [ -f "$f" ] || continue
+      sed -i \
+        -e 's|^include \$(INCLUDE_DIR)/rust-package.mk$|include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk|' \
+        -e 's|\$(RUST_PKG_DEPENDS)|$(RUST_ARCH_DEPENDS)|g' "$f"
+      if ! grep -q '^PKG_BUILD_DEPENDS:=rust/host' "$f"; then
+        sed -i '/^PKG_BUILD_PARALLEL:=/i PKG_BUILD_DEPENDS:=rust/host' "$f"
+      fi
+      grep -q 'feeds/packages/lang/rust/rust-package.mk' "$f" || die "ONU Rust 兼容补丁失败: $f"
+      log "  [ok] $(basename "$(dirname "$f")"): 已改用 feeds/packages/lang/rust/rust-package.mk"
+    done
+    ;;
+
   verify)
     log "校验 AN7581 私有调优是否就位"
     missing=0
@@ -209,7 +232,7 @@ case "$CMD" in
     ;;
 
   *)
-    echo "用法: $0 {patches|files|verify} <源码根>" >&2
+    echo "用法: $0 {patches|files|feeds|verify} <源码根>" >&2
     exit 2
     ;;
 esac
