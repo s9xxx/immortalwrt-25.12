@@ -272,6 +272,12 @@ jobs:
           done
           echo "::error::feeds update/install 连续失败"; exit 1
 
+      - name: Airoha ONU feed Rust 兼容（仅 airoha_tune=true）
+        run: |
+          if [ "${AIROHA_TUNE:-false}" = "true" ] && [ -f "devices/$TARGET/private/tune.sh" ]; then
+            bash "devices/$TARGET/private/tune.sh" feeds .
+          fi
+
       - name: 生成 .config（argon+背景/LuCI/中文/quickstart/IPK）
         run: |
           set -euo pipefail
