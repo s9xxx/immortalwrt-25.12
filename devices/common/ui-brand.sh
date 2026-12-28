@@ -72,10 +72,14 @@ if not injected:
     print('::warning::[ui-brand] mac80211.uc 未匹配 band_name 行，SSID 未改')
 else:
     s = s.replace('let idx = 0;', 'let idx = 0;\nlet glowrt_5g = 0;', 1)
-    old = "set ${si}.ssid='${defaults?.ssid || \"OpenWrt\"}'"
-    new = "set ${si}.ssid='${glowrt_ssid}'"
-    if old in s:
-        s = s.replace(old, new)
+    old_cands = [
+        "set ${si}.ssid='${defaults?.ssid || \"OpenWrt\"}'",
+        "set ${si}.ssid='${defaults?.ssid || \"ImmortalWrt\"}'",
+    ]
+    new = "set ${si}.ssid='${defaults?.ssid || glowrt_ssid}'"
+    if any(o in s for o in old_cands):
+        for o in old_cands:
+            s = s.replace(o, new)
     else:
         print('::warning::[ui-brand] mac80211.uc 未匹配默认 SSID 行，SSID 未改')
     print('[ui-brand] WiFi SSID 已设：2.4G=%s / 5G=%s / 5G2=%s / 6G=%s' % (s2, s5, s52, s6))
