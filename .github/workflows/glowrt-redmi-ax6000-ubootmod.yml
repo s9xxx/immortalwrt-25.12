@@ -483,6 +483,13 @@ jobs:
           # ImmortalWrt 兜底：最后一次写回 argon/中文/quickstart/iStore/IPK/后台 10.0.0.1
           bash devices/common/zero-common.sh force .config
 
+          # TARGET_PER_DEVICE_ROOTFS=y 下 =m 的 DEVICE_PACKAGES 不进产物 manifest，
+          # 导致「产物 manifest 中无 mt76 无线驱动」硬校验失败；强制内建驱动与固件。
+          for p in kmod-mt7915e kmod-mt7986-firmware mt7986-wo-firmware; do
+            sed -i -E "s/^#? ?CONFIG_PACKAGE_${p}( is not set|=.*)$/CONFIG_PACKAGE_${p}=y/" .config
+            grep -q "^CONFIG_PACKAGE_${p}=y$" .config || echo "CONFIG_PACKAGE_${p}=y" >> .config
+          done
+
           # 首启双频无线：按 band 判断（不写死 path/phy），SSID 用本机型名
           mkdir -p files/etc/uci-defaults
           cat > files/etc/uci-defaults/97-redmi-ax6000-wifi <<'EOS'
