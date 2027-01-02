@@ -394,6 +394,13 @@ jobs:
         run: |
           set -e
           mkdir -p "$CCACHE_DIR"
+          # 上游 ath11k-firmware 的 PKG_MIRROR_HASH 与当前镜像/git archive 实测哈希不一致
+          # （e7a89d15... vs 16f6090f...），导致 IPQ50xx 编译组在 package/download 失败；
+          # 两个下载来源产物哈希一致，按实测哈希就地修正后继续编译。
+          if [ -f package/firmware/ath11k-firmware/Makefile ]; then
+            sed -i 's/^PKG_MIRROR_HASH:=e7a89d1570f32552ade539376181494724b5eafb31d00451ff2dcf5a2922a0cb$/PKG_MIRROR_HASH:=16f6090f823cf6cd62e6eb6f82a34cfe6b8e85d6b6e8ebae75bb6e0abdd151a3/' \
+              package/firmware/ath11k-firmware/Makefile
+          fi
           make -j"$(nproc)" download < /dev/null || echo "::warning::部分下载失败，编译阶段重试"
           find dl -size -1024c -exec rm -f {} \; 2>/dev/null || true
           set -o pipefail
